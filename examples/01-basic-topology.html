@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ForgeTopo example 01 — basic topology</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; color:#334155; }
+  header { padding:12px 16px; border-bottom:1px solid #e2e8f0; display:flex; gap:12px; align-items:center; }
+  header b { color:#0f172a; } button { cursor:pointer; }
+  #topo { height:calc(100vh - 53px); background:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <b>ForgeTopo</b><span>example 01 · basic topology</span>
+  <button id="path">Path core1 → host1</button>
+  <button id="force">Force layout</button>
+  <button id="tier">Tier layout</button>
+</header>
+<div id="topo"></div>
+
+<!-- 1. Load the one offline file. No build step, no internet. -->
+<script src="../dist/forgetopo.umd.js"></script>
+<script>
+  // 2. Describe devices (nodes) and cables (links).
+  //    evidence type tells ForgeTopo how sure we are:
+  //    lldp/cdp = solid confirmed line, arp/mac/route = dashed guessed line.
+  var now = new Date().toISOString();
+  var data = {
+    version: "forgetopo/1",
+    nodes: [
+      { id:"core1", label:"core1", kind:"router", role:"core", status:"up",
+        interfaces:[{id:"core1:Gi0/1", name:"Gi0/1"}, {id:"core1:Gi0/2", name:"Gi0/2"}] },
+      { id:"dist1", label:"dist1", kind:"switch", role:"distribution", status:"up",
+        interfaces:[{id:"dist1:Gi1/0/1", name:"Gi1/0/1"}, {id:"dist1:Gi1/0/2", name:"Gi1/0/2"}] },
+      { id:"acc1", label:"acc1", kind:"switch", role:"access", status:"up",
+        interfaces:[{id:"acc1:Gi1/0/1", name:"Gi1/0/1"}, {id:"acc1:Gi1/0/2", name:"Gi1/0/2"}] },
+      { id:"host1", label:"host1", kind:"host", role:"access", status:"up",
+        interfaces:[{id:"host1:eth0", name:"eth0"}] }
+    ],
+    links: [
+      { id:"l1", sourceNodeId:"core1", targetNodeId:"dist1",
+        sourceInterfaceId:"core1:Gi0/1", targetInterfaceId:"dist1:Gi1/0/1",
+        kind:"physical", status:"up", utilizationPct:42,
+        evidence:[{type:"lldp", reporterNodeId:"core1", observedAt:now}] },
+      { id:"l2", sourceNodeId:"dist1", targetNodeId:"acc1",
+        sourceInterfaceId:"dist1:Gi1/0/2", targetInterfaceId:"acc1:Gi1/0/1",
+        kind:"physical", status:"up",
+        evidence:[{type:"lldp", reporterNodeId:"dist1", observedAt:now}] },
+      // Only ARP saw host1, so this line is dashed with a confidence %.
+      { id:"l3", sourceNodeId:"acc1", targetNodeId:"host1",
+        sourceInterfaceId:"acc1:Gi1/0/2", targetInterfaceId:"host1:eth0",
+        kind:"physical", status:"up",
+        evidence:[{type:"arp", reporterNodeId:"acc1", observedAt:now}] }
+    ]
+  };
+
+  // 3. Draw it. That is all.
+  var topo = ForgeTopo.createTopology(document.getElementById("topo"), {
+    layout: "tier",
+    data: data,
+    onNodeClick: function (id) { console.log("clicked device", id); },
+    onLinkClick: function (id) { console.log("clicked link", id); }
+  });
+
+  document.getElementById("path").onclick = function () { topo.highlightPath("core1", "host1"); };
+  document.getElementById("force").onclick = function () { topo.layout("force"); };
+  document.getElementById("tier").onclick = function () { topo.layout("tier"); };
+</script>
+</body>
+</html>

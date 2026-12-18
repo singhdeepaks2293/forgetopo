@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ForgeTopo example 02 — build from neighbour rows</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; color:#334155; }
+  header { padding:12px 16px; border-bottom:1px solid #e2e8f0; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header b { color:#0f172a; } button { cursor:pointer; }
+  #topo { height:calc(100vh - 53px); background:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <b>ForgeTopo</b><span>example 02 · build topo from LLDP/CDP/ARP rows</span>
+  <button id="add">Add acc2 live (patch)</button>
+  <button id="blast">Blast radius dist1</button>
+  <button id="clear">Clear</button>
+</header>
+<div id="topo"></div>
+
+<script src="../dist/forgetopo.umd.js"></script>
+<script src="build-topo.js"></script>
+<script>
+  // 1. This is what a collector gives you: one row per neighbour report.
+  //    Note core1->dist1 is reported from BOTH ends. ForgeTopo merges
+  //    those two rows into ONE link with 99% confidence. Do not dedupe.
+  var rows = [
+    { device:"core1", deviceKind:"router", deviceRole:"core",
+      localPort:"Gi0/1", neighbour:"dist1", neighbourKind:"switch",
+      neighbourRole:"distribution", neighbourPort:"Gi1/0/1", protocol:"lldp" },
+    { device:"dist1", localPort:"Gi1/0/1", neighbour:"core1",
+      neighbourPort:"Gi0/1", protocol:"lldp" },
+    { device:"dist1", localPort:"Gi1/0/2", neighbour:"acc1",
+      neighbourKind:"switch", neighbourRole:"access",
+      neighbourPort:"Gi1/0/1", protocol:"cdp" },
+    // LLDP off on printer: only ARP saw it => dashed inferred link.
+    { device:"acc1", localPort:"Gi1/0/9", neighbour:"printer1",
+      neighbourKind:"host", neighbourRole:"access",
+      neighbourPort:"eth0", protocol:"arp" }
+  ];
+
+  // 2. Convert rows -> forgetopo/1 data (see build-topo.js, ~40 lines).
+  var data = BuildTopoExample.rowsToTopology(rows);
+
+  // 3. Draw.
+  var topo = ForgeTopo.createTopology(document.getElementById("topo"), {
+    layout: "tier",
+    data: data
+  });
+
+  // 4. Live update without redrawing everything or moving pinned devices.
+  document.getElementById("add").onclick = function () {
+    var now = new Date().toISOString();
+    topo.patch({
+      upsertNodes: [
+        { id:"acc2", label:"acc2", kind:"switch", role:"access", status:"up",
+          interfaces:[{id:"acc2:Gi1/0/1", name:"Gi1/0/1"}] }
+      ],
+      upsertLinks: [
+        { id:"l-acc2", sourceNodeId:"dist1", targetNodeId:"acc2",
+          sourceInterfaceId:"dist1:Gi1/0/3", targetInterfaceId:"acc2:Gi1/0/1",
+          kind:"physical", status:"up",
+          evidence:[{type:"lldp", reporterNodeId:"dist1", observedAt:now}] }
+      ]
+    });
+  };
+  document.getElementById("blast").onclick = function () { topo.blastRadius("dist1", 2); };
+  document.getElementById("clear").onclick = function () { topo.clearHighlight(); };
+</script>
+</body>
+</html>

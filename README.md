@@ -67,6 +67,8 @@ to-verify in the owner's Chrome using the demo's fps meter.
 </script>
 ```
 
+Runnable examples: [`examples/`](examples/README.md) — basic topology, and building a topo from raw LLDP/CDP/ARP neighbour rows.
+
 ESM for servers/bundlers: `import { createTopology } from "forgetopo"`.
 TypeScript types ship in `dist/types/`. One offline file either way
 (ESM `dist/forgetopo.mjs`, UMD/global `dist/forgetopo.umd.js`); the UMD
