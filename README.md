@@ -19,8 +19,9 @@ Rendering uses Cytoscape.js (MIT, pinned, vendored in the bundle — see
 [NOTICE](NOTICE)) behind a ForgeTopo renderer SPI. ForgeTopo's own code is
 Apache-2.0, clean-room (see [PROVENANCE.md](PROVENANCE.md)).
 
-**Status: v0.1.0 standalone POC/library.** Not integrated into Molecule,
-not published to npm, not production-verified. The 1k/5k fps gate is
+**Status: v0.1.0 standalone POC/library.** Public repo:
+https://github.com/singhdeepaks2293/forgetopo — not integrated into
+Molecule, not published to npm, not production-verified. The 1k/5k fps gate is
 to-verify in the owner's Chrome using the demo's fps meter.
 
 ## Try it like you are 10 years old
