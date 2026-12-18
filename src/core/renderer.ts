@@ -34,6 +34,7 @@ export interface Renderer {
   render(view: RenderView): void;
   highlight(highlight: Highlight | null): void;
   fit(): void;
+  zoomBy(factor: number): void;
   exportPNG(): Promise<string>;
   destroy(): void;
 }
@@ -52,6 +53,7 @@ export class NullRenderer implements Renderer {
   render(view: RenderView): void { this.renders.push(view); }
   highlight(h: Highlight | null): void { this.highlights.push(h); }
   fit(): void { /* no-op */ }
+  zoomBy(_factor: number): void { /* no-op */ }
   async exportPNG(): Promise<string> {
     throw new Error("NullRenderer cannot export PNG (headless)");
   }

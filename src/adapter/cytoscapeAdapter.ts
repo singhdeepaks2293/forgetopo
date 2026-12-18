@@ -7,9 +7,13 @@ import type { Highlight, Renderer, RendererHandlers, RenderView } from "../core/
 import type { NodeKind, Status } from "../core/types.js";
 import { iconDataUri } from "./icons.js";
 
+// Clean light theme (owner direction 2026-12-18): white canvas, topology
+// is the hero. Status is a thin ring on the node; links stay thin grey
+// unless down/degraded. Original palette, no vendor branding copied.
 const STATUS_COLOR: Record<Status, string> = {
-  up: "#16a34a", down: "#dc2626", degraded: "#d97706", unknown: "#6b7280",
+  up: "#22c55e", down: "#ef4444", degraded: "#f59e0b", unknown: "#cbd5e1",
 };
+const LINK_GREY = "#b8c4d0";
 const KINDS: NodeKind[] = ["router", "switch", "firewall", "host", "cloud", "site", "rack", "group"];
 
 function stylesheet(): unknown[] {
@@ -19,37 +23,47 @@ function stylesheet(): unknown[] {
       style: {
         label: "data(label)",
         "font-size": 11,
-        color: "#111827",
+        "font-family": "system-ui, sans-serif",
+        color: "#334155",
         "text-valign": "bottom",
-        "text-margin-y": 6,
-        width: 44, height: 44,
+        "text-margin-y": 7,
+        width: 46, height: 46,
         "background-color": "#ffffff",
         "background-image": "data(icon)",
         "background-fit": "contain",
-        "border-width": 3,
+        "background-width": "62%",
+        "background-height": "62%",
+        "background-position-x": "50%",
+        "background-position-y": "50%",
+        "border-width": 2,
         "border-color": "data(statusColor)",
-        shape: "round-rectangle",
+        shape: "ellipse",
+        "shadow-blur": 10,
+        "shadow-color": "#0f172a",
+        "shadow-opacity": 0.12,
+        "shadow-offset-x": 0,
+        "shadow-offset-y": 2,
       },
     },
-    { selector: "node[kind = 'router']", style: { shape: "ellipse" } },
-    { selector: "node[kind = 'cloud']", style: { shape: "ellipse", width: 56, height: 44 } },
-    { selector: "node[kind = 'group'], node[kind = 'site']", style: { width: 64, height: 52, "border-style": "dashed" } },
-    { selector: "node.pinned", style: { "border-style": "double", "border-width": 5 } },
-    { selector: "node:selected", style: { "border-color": "#2563eb", "border-width": 5 } },
+    { selector: "node[kind = 'cloud']", style: { width: 58, height: 58 } },
+    { selector: "node[kind = 'group'], node[kind = 'site']", style: { width: 68, height: 68, "border-style": "dashed", "border-color": "#94a3b8" } },
+    { selector: "node.pinned", style: { "border-style": "double", "border-width": 3 } },
+    { selector: "node:selected", style: { "border-color": "#0284c7", "border-width": 3, "underlay-color": "#0284c7", "underlay-opacity": 0.12, "underlay-padding": 7 } },
     { selector: "node.no-label", style: { label: "" } },
     {
       selector: "edge",
       style: {
         width: "data(width)",
-        "line-color": "data(statusColor)",
+        "line-color": "data(edgeColor)",
         "target-arrow-shape": "none",
         "curve-style": "bezier",
         "control-point-step-size": 28,
         label: "data(edgeLabel)",
-        "font-size": 9,
-        color: "#374151",
+        "font-size": 8.5,
+        "font-family": "system-ui, sans-serif",
+        color: "#64748b",
         "text-background-color": "#ffffff",
-        "text-background-opacity": 0.85,
+        "text-background-opacity": 0.9,
         "text-background-padding": 2,
         "source-label": "data(sourcePortLabel)",
         "target-label": "data(targetPortLabel)",
@@ -58,14 +72,14 @@ function stylesheet(): unknown[] {
         "source-text-rotation": "none", "target-text-rotation": "none",
       },
     },
-    { selector: "edge.inferred", style: { "line-style": "dashed", "line-dash-pattern": [7, 5] } },
-    { selector: "edge.stale", style: { "line-style": "dashed", "line-dash-pattern": [3, 6], "line-color": "#9ca3af", opacity: 0.65 } },
+    { selector: "edge.inferred", style: { "line-style": "dashed", "line-dash-pattern": [6, 5], "line-color": "#94a3b8" } },
+    { selector: "edge.stale", style: { "line-style": "dashed", "line-dash-pattern": [2, 6], "line-color": "#cbd5e1", opacity: 0.8 } },
     { selector: "edge.aggregate", style: { "line-style": "solid" } },
     { selector: "edge.no-ports", style: { "source-label": "", "target-label": "" } },
     { selector: "edge.no-label", style: { label: "", "source-label": "", "target-label": "" } },
-    { selector: ".dimmed", style: { opacity: 0.14 } },
-    { selector: ".highlighted", style: { "border-color": "#2563eb" } },
-    { selector: "edge.highlighted", style: { "line-color": "#2563eb", width: 5 } },
+    { selector: ".dimmed", style: { opacity: 0.12 } },
+    { selector: ".highlighted", style: { "border-color": "#0284c7" } },
+    { selector: "edge.highlighted", style: { "line-color": "#0284c7", width: 3 } },
   ];
   return styles;
 }
@@ -116,8 +130,9 @@ export class CytoscapeRenderer implements Renderer {
     container.addEventListener("keydown", this.keyHandler);
     this.tooltip = document.createElement("div");
     this.tooltip.style.cssText =
-      "position:absolute;pointer-events:none;background:#111827;color:#f9fafb;" +
-      "padding:6px 9px;border-radius:6px;font:12px system-ui;white-space:pre-line;" +
+      "position:absolute;pointer-events:none;background:rgba(255,255,255,.96);color:#334155;" +
+      "border:1px solid #e2e8f0;box-shadow:0 8px 24px rgba(15,23,42,.12);" +
+      "padding:7px 10px;border-radius:8px;font:12px system-ui;white-space:pre-line;" +
       "opacity:0;transition:opacity .12s;z-index:5;max-width:320px";
     container.appendChild(this.tooltip);
   }
@@ -154,8 +169,10 @@ export class CytoscapeRenderer implements Renderer {
         group: "edges",
         data: {
           id: l.id, source: l.sourceNodeId, target: l.targetNodeId,
-          statusColor: STATUS_COLOR[l.status],
-          width: 1.5 + ((l.utilizationPct ?? 0) / 100) * 5,
+          // Thin grey by default; colour only when it means something.
+          edgeColor: l.status === "down" || l.status === "degraded"
+            ? STATUS_COLOR[l.status] : LINK_GREY,
+          width: 1.1 + ((l.utilizationPct ?? 0) / 100) * 2.6,
           edgeLabel,
           sourcePortLabel: l.sourceInterfaceId ? view.portLabels.get(l.sourceInterfaceId) ?? l.sourceInterfaceId : "",
           targetPortLabel: l.targetInterfaceId ? view.portLabels.get(l.targetInterfaceId) ?? l.targetInterfaceId : "",
@@ -201,6 +218,14 @@ export class CytoscapeRenderer implements Renderer {
   }
 
   fit(): void { this.cy?.fit(40); }
+
+  zoomBy(factor: number): void {
+    if (!this.cy) return;
+    this.cy.zoom({
+      level: this.cy.zoom() * factor,
+      renderedPosition: { x: this.cy.width() / 2, y: this.cy.height() / 2 },
+    });
+  }
 
   async exportPNG(): Promise<string> {
     if (!this.cy) throw new Error("renderer not mounted");

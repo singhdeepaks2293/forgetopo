@@ -53,6 +53,7 @@ export interface Topology {
     exportJSON(): TopologyData;
     exportPNG(): Promise<string>;
     fit(): void;
+    zoomBy(factor: number): void;
     on(event: TopologyEvent, handler: (...args: never[]) => void): void;
     readonly store: TopologyStore;
     destroy(): void;

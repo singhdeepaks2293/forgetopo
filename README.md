@@ -30,7 +30,7 @@ to-verify in the owner's Chrome using the demo's fps meter.
 3. You see a fake small network: Internet → firewall → core → distribution
    → access → servers.
 4. Click any device or any line. The right panel tells you what it is.
-5. Click the dashed line to `printer-01`. It is dashed because nobody
+5. The screen is mostly white space with clean circles — that is on purpose, the topology is the hero. Click the dashed line to `printer-01`. It is dashed because nobody
    *proved* that link — it was only guessed from ARP. It shows a %.
 6. Click **Path trace**, then click `fw1`, then click `server-01`.
    The best road between them lights up.
@@ -89,7 +89,7 @@ build is the one that works from `file://` double-click.
 | `pinNode(id, pinned?)`, `setPosition(id, {x,y})` | Manual position control |
 | `exportJSON()` | Current merged view as `forgetopo/1` |
 | `exportPNG()` | Promise of PNG data URI (SVG export deferred) |
-| `fit()`, `on(event, handler)`, `destroy()` | Viewport, events, cleanup |
+| `fit()`, `zoomBy(factor)`, `on(event, handler)`, `destroy()` | Viewport, events, cleanup |
 | `store` | Headless core store (advanced) |
 
 Options: `data`, `layout`, `renderer` (custom SPI), `now` (fixed clock

@@ -21,3 +21,8 @@
   demo is demo/index.html offline UMD (file:// double-click).
 - Secrets: none in repo. Hook: scripts/hooks/check.py credential scan;
   install with `git config core.hooksPath scripts/hooks`.
+- UI direction (owner 2026-12-18): clean light canvas, slim top bar,
+  circle nodes + label below, thin grey links (colour only down/degraded,
+  dashed inferred), details slide-in on click only, floating zoom,
+  legend chip. Clean-room cleanliness inspiration only — no NeXt/Cisco
+  code, icons, colours-as-branding, or trademark.

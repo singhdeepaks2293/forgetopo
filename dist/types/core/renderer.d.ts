@@ -29,6 +29,7 @@ export interface Renderer {
     render(view: RenderView): void;
     highlight(highlight: Highlight | null): void;
     fit(): void;
+    zoomBy(factor: number): void;
     exportPNG(): Promise<string>;
     destroy(): void;
 }
@@ -43,6 +44,7 @@ export declare class NullRenderer implements Renderer {
     render(view: RenderView): void;
     highlight(h: Highlight | null): void;
     fit(): void;
+    zoomBy(_factor: number): void;
     exportPNG(): Promise<string>;
     destroy(): void;
 }

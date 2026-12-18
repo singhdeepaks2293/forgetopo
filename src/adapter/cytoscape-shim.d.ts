@@ -32,6 +32,9 @@ declare module "cytoscape" {
     getElementById(id: string): CyElement & { length: number };
     fit(padding?: number): void;
     zoom(): number;
+    zoom(options: { level: number; renderedPosition: { x: number; y: number } }): void;
+    width(): number;
+    height(): number;
     center(el?: unknown): void;
     png(options?: Record<string, unknown>): string;
     destroy(): void;

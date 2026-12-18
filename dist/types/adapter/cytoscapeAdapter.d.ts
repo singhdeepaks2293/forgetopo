@@ -14,6 +14,7 @@ export declare class CytoscapeRenderer implements Renderer {
     private applyLod;
     highlight(h: Highlight | null): void;
     fit(): void;
+    zoomBy(factor: number): void;
     exportPNG(): Promise<string>;
     destroy(): void;
     private showTooltip;

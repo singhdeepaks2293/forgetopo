@@ -67,6 +67,7 @@ export interface Topology {
   exportJSON(): TopologyData;
   exportPNG(): Promise<string>;
   fit(): void;
+  zoomBy(factor: number): void;
   on(event: TopologyEvent, handler: (...args: never[]) => void): void;
   readonly store: TopologyStore;
   destroy(): void;
@@ -194,6 +195,7 @@ export function createTopology(container: unknown, options: TopologyOptions = {}
     exportJSON() { return store.snapshot(); },
     exportPNG() { return renderer.exportPNG(); },
     fit() { renderer.fit(); },
+    zoomBy(factor) { renderer.zoomBy(factor); },
     on(event, handler) {
       if (!listeners.has(event)) listeners.set(event, new Set());
       listeners.get(event)!.add(handler);
