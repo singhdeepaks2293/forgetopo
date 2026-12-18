@@ -1,0 +1,36 @@
+{
+  "dependencies": {
+    "cytoscape": "3.35.1"
+  },
+  "description": "Standalone network topology JS: device/interface/link model, evidence + confidence, canonical link merge, tier/force layouts. Cytoscape.js (MIT) rendering engine behind a renderer SPI.",
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/forgetopo.mjs",
+      "require": "./dist/forgetopo.umd.js"
+    }
+  },
+  "files": [
+    "dist",
+    "demo",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "PROVENANCE.md"
+  ],
+  "license": "Apache-2.0",
+  "main": "dist/forgetopo.umd.js",
+  "module": "dist/forgetopo.mjs",
+  "name": "forgetopo",
+  "scripts": {
+    "bench": "node build.mjs && node bench/bench.mjs",
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --test test/forgetopo.test.mjs"
+  },
+  "types": "dist/types/index.d.ts",
+  "version": "0.1.0"
+}

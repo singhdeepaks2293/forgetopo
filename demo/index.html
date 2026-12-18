@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForgeTopo demo — network topology</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; color: #111827; background: #f8fafc; }
+  header { padding: 10px 16px; background: #111827; color: #f9fafb; display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header span { color: #cbd5e1; font-size: 12px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 16px; align-items: center; }
+  button, input, select { font: inherit; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; }
+  button { cursor: pointer; } button.on { background: #2563eb; color: #fff; border-color: #2563eb; }
+  main { display: grid; grid-template-columns: 1fr 320px; gap: 12px; padding: 0 16px 16px; }
+  #topo { height: 68vh; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; }
+  #details { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; overflow: auto; height: 68vh; box-sizing: border-box; }
+  #details pre { white-space: pre-wrap; font-size: 12px; }
+  .legend { padding: 0 16px 8px; color: #374151; font-size: 12.5px; }
+  table { border-collapse: collapse; width: calc(100% - 32px); margin: 0 16px 24px; background: #fff; font-size: 12.5px; }
+  th, td { border: 1px solid #e2e8f0; padding: 5px 8px; text-align: left; }
+  #fps { font-variant-numeric: tabular-nums; font-weight: 600; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } #details { height: auto; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>ForgeTopo demo</h1>
+  <span>standalone POC · offline UMD build · synthetic lab data (not a real network)</span>
+  <span id="fps">fps: –</span>
+</header>
+
+<div class="bar">
+  <input id="search" type="search" placeholder="Search device…" aria-label="Search device">
+  <select id="statusFilter" aria-label="Status filter">
+    <option value="">all statuses</option><option>up</option><option>down</option>
+    <option>degraded</option><option>unknown</option>
+  </select>
+  <button data-layout="tier" class="on">Tier layout</button>
+  <button data-layout="force">Force layout</button>
+  <button data-layout="preset">Saved positions</button>
+  <button id="collapseBtn">Collapse site</button>
+  <button id="pathBtn">Path trace: click 2 devices</button>
+  <button id="blastBtn">Blast radius (selected, 2 hops)</button>
+  <button id="clearBtn">Clear highlight</button>
+  <button id="jsonBtn">Export JSON</button>
+  <button id="pngBtn">Export PNG</button>
+</div>
+<div class="bar">
+  <strong>Stress:</strong>
+  <button id="stress1k">1k nodes</button>
+  <button id="stress5k">5k nodes</button>
+  <button id="labBtn">Back to lab</button>
+  <span>FPS gate (1k ≥50fps labels-on, 5k ≥25fps LOD) is <b>to-verify in the owner's Chrome</b> — this meter is the tool, not a pass claim.</span>
+</div>
+
+<p class="legend">
+  <b>Legend:</b> solid green = confirmed up · red = down · amber = degraded ·
+  dashed with % = inferred link (ARP/MAC, confidence shown) ·
+  grey dotted “stale” = evidence expired, inside grace TTL ·
+  numbers at link ends = interface ports (zoom in) · double border = pinned (drag a device, then “Saved positions”).
+</p>
+
+<main>
+  <div id="topo" aria-label="Topology canvas"></div>
+  <aside id="details"><h2 style="margin-top:0;font-size:15px">Details</h2>
+    <p>Click a device or a link. LLDP reported from both ends is merged into one link — click the core1↔dist1 link to see two evidence entries.</p>
+    <pre id="detailsBody"></pre>
+  </aside>
+</main>
+
+<h2 style="padding:0 16px;font-size:15px">Table fallback (same data, screen-reader friendly)</h2>
+<table id="fallbackTable">
+  <caption style="text-align:left;padding:6px 0">Devices and links in the current view</caption>
+  <thead><tr><th>Device</th><th>Kind</th><th>Status</th><th>Links</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<script src="../dist/forgetopo.umd.js"></script>
+<script>
+"use strict";
+var now = Date.now();
+function isoAgo(sec) { return new Date(now - sec * 1000).toISOString(); }
+function ev(type, reporter, secAgo, extra) {
+  var e = { type: type, reporterNodeId: reporter, observedAt: isoAgo(secAgo || 60) };
+  if (extra) for (var k in extra) e[k] = extra[k];
+  return e;
+}
+function ifaces(id, names) {
+  return names.map(function (n) {
+    return { id: id + ":" + n, name: n, shortName: n, operStatus: "up" };
+  });
+}
+function labData() {
+  return {
+    version: "forgetopo/1",
+    nodes: [
+      { id: "internet", label: "Internet", kind: "cloud", role: "edge", status: "up" },
+      { id: "fw1", label: "fw1", kind: "firewall", role: "edge", status: "up",
+        aliases: ["10.0.0.1"], interfaces: ifaces("fw1", ["Gi0/0", "Gi0/1"]) },
+      { id: "core1", label: "core1", kind: "router", role: "core", status: "up",
+        aliases: ["10.0.0.2"], interfaces: ifaces("core1", ["Gi0/1", "Gi0/2", "Gi0/3", "Gi0/4"]) },
+      { id: "core2", label: "core2", kind: "router", role: "core", status: "degraded",
+        aliases: ["10.0.0.3"], interfaces: ifaces("core2", ["Gi0/1", "Gi0/2", "Gi0/3"]) },
+      { id: "site-pune", label: "Pune site", kind: "site", status: "up" },
+      { id: "dist1", label: "dist1", kind: "switch", role: "distribution", status: "up",
+        groupId: "site-pune", interfaces: ifaces("dist1", ["Gi1/0/1", "Gi1/0/2", "Po1"]) },
+      { id: "dist2", label: "dist2", kind: "switch", role: "distribution", status: "up",
+        groupId: "site-pune", interfaces: ifaces("dist2", ["Gi1/0/1", "Gi1/0/2", "Gi1/0/3"]) },
+      { id: "acc1", label: "acc1", kind: "switch", role: "access", status: "up",
+        groupId: "site-pune", interfaces: ifaces("acc1", ["Po1", "Gi1/0/10"]) },
+      { id: "acc2", label: "acc2", kind: "switch", role: "access", status: "up",
+        groupId: "site-pune", interfaces: ifaces("acc2", ["Gi1/0/1", "Gi1/0/11"]) },
+      { id: "acc3", label: "acc3", kind: "switch", role: "access", status: "unknown",
+        groupId: "site-pune", interfaces: ifaces("acc3", ["Gi1/0/1", "Gi1/0/12"]) },
+      { id: "host1", label: "server-01", kind: "host", role: "host", status: "up",
+        aliases: ["10.0.1.11"] },
+      { id: "host2", label: "printer-01", kind: "host", role: "host", status: "unknown",
+        aliases: ["10.0.1.12"] }
+    ],
+    links: [
+      { id: "r-internet-fw", sourceNodeId: "internet", targetNodeId: "fw1",
+        targetInterfaceId: "fw1:Gi0/0", kind: "logical", status: "up",
+        utilizationPct: 35, evidence: [ev("manual", "fw1")] },
+      { id: "r-fw-core1", sourceNodeId: "fw1", targetNodeId: "core1",
+        sourceInterfaceId: "fw1:Gi0/1", targetInterfaceId: "core1:Gi0/1",
+        kind: "physical", status: "up", speedMbps: 10000, utilizationPct: 62,
+        evidence: [ev("lldp", "fw1"), ev("lldp", "core1")] },
+      // Parallel core links: different ports, never merged.
+      { id: "r-core-par1", sourceNodeId: "core1", targetNodeId: "core2",
+        sourceInterfaceId: "core1:Gi0/2", targetInterfaceId: "core2:Gi0/1",
+        kind: "physical", status: "up", speedMbps: 40000, utilizationPct: 48,
+        evidence: [ev("lldp", "core1"), ev("lldp", "core2")] },
+      { id: "r-core-par2", sourceNodeId: "core1", targetNodeId: "core2",
+        sourceInterfaceId: "core1:Gi0/3", targetInterfaceId: "core2:Gi0/2",
+        kind: "physical", status: "degraded", speedMbps: 40000, utilizationPct: 91,
+        evidence: [ev("lldp", "core1"), ev("cdp", "core2")] },
+      // LLDP from BOTH ends as two reports -> merged into ONE link.
+      { id: "r-core1-dist1-a", sourceNodeId: "core1", targetNodeId: "dist1",
+        sourceInterfaceId: "core1:Gi0/4", targetInterfaceId: "dist1:Gi1/0/1",
+        kind: "physical", status: "up", speedMbps: 10000, utilizationPct: 55, vlans: [10, 20],
+        evidence: [ev("lldp", "core1", 45, { reporterInterfaceId: "core1:Gi0/4" })] },
+      { id: "r-core1-dist1-b", sourceNodeId: "dist1", targetNodeId: "core1",
+        sourceInterfaceId: "dist1:Gi1/0/1", targetInterfaceId: "core1:Gi0/4",
+        kind: "physical", status: "up", speedMbps: 10000, utilizationPct: 57, vlans: [10, 20],
+        evidence: [ev("lldp", "dist1", 40, { reporterInterfaceId: "dist1:Gi1/0/1" })] },
+      // Stale: evidence expired 100s ago, inside 900s grace -> grey dotted.
+      { id: "r-core2-dist2", sourceNodeId: "core2", targetNodeId: "dist2",
+        sourceInterfaceId: "core2:Gi0/3", targetInterfaceId: "dist2:Gi1/0/1",
+        kind: "physical", status: "unknown", speedMbps: 10000,
+        evidence: [ev("lldp", "core2", 1000, { ttlSeconds: 900 })] },
+      // LAG bundle dist1 -> acc1 (members listed, bundle drawn as one link).
+      { id: "r-lag-dist1-acc1", sourceNodeId: "dist1", targetNodeId: "acc1",
+        sourceInterfaceId: "dist1:Po1", targetInterfaceId: "acc1:Po1",
+        kind: "lag", status: "up", speedMbps: 20000, utilizationPct: 70, vlans: [10, 20, 30],
+        lagMemberLinkIds: ["member-dist1-acc1-1", "member-dist1-acc1-2"],
+        evidence: [ev("lldp", "dist1"), ev("lldp", "acc1")] },
+      { id: "r-dist2-acc2", sourceNodeId: "dist2", targetNodeId: "acc2",
+        sourceInterfaceId: "dist2:Gi1/0/2", targetInterfaceId: "acc2:Gi1/0/1",
+        kind: "physical", status: "up", vlans: [10], evidence: [ev("lldp", "dist2")] },
+      { id: "r-dist2-acc3-down", sourceNodeId: "dist2", targetNodeId: "acc3",
+        sourceInterfaceId: "dist2:Gi1/0/3", targetInterfaceId: "acc3:Gi1/0/1",
+        kind: "physical", status: "down", evidence: [ev("lldp", "dist2")] },
+      { id: "r-dist1-acc2", sourceNodeId: "dist1", targetNodeId: "acc2",
+        sourceInterfaceId: "dist1:Gi1/0/2", targetInterfaceId: "acc2:Gi1/0/11",
+        kind: "physical", status: "up", vlans: [20], evidence: [ev("cdp", "dist1")] },
+      // Inferred only: dashed + confidence.
+      { id: "r-acc1-host1-mac", sourceNodeId: "acc1", targetNodeId: "host1",
+        sourceInterfaceId: "acc1:Gi1/0/10", kind: "physical", status: "up",
+        evidence: [ev("mac", "acc1", 120)] },
+      { id: "r-acc3-host2-arp", sourceNodeId: "acc3", targetNodeId: "host2",
+        kind: "physical", status: "unknown",
+        evidence: [ev("arp", "acc3", 180)] }
+    ]
+  };
+}
+
+function stressData(count) {
+  var seed = 1234567;
+  function rand() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+  var nodes = [], links = [], i;
+  var roles = ["core", "distribution", "access", "host"];
+  for (i = 0; i < count; i++) {
+    var layer = i < count * 0.02 ? 0 : i < count * 0.12 ? 1 : i < count * 0.45 ? 2 : 3;
+    nodes.push({ id: "n" + i, label: "n" + i, kind: layer === 3 ? "host" : "switch",
+      role: roles[layer], status: rand() < 0.03 ? "down" : "up" });
+  }
+  function addLink(a, b) {
+    if (a === b) return;
+    links.push({ id: "l" + links.length, sourceNodeId: "n" + a, targetNodeId: "n" + b,
+      sourceInterfaceId: "n" + a + ":p" + links.length,
+      targetInterfaceId: "n" + b + ":p" + links.length,
+      kind: "physical", status: "up", utilizationPct: Math.round(rand() * 90),
+      evidence: [ev("lldp", "n" + a, 30)] });
+  }
+  for (i = 1; i < count; i++) addLink(i, Math.floor(rand() * i));
+  var target = Math.round(count * 2.4);
+  while (links.length < target) addLink(Math.floor(rand() * count), Math.floor(rand() * count));
+  return { version: "forgetopo/1", nodes: nodes, links: links };
+}
+
+var selected = null, pathMode = false, pathFirst = null, collapsed = false;
+var detailsBody = document.getElementById("detailsBody");
+
+var topo = ForgeTopo.createTopology(document.getElementById("topo"), {
+  data: labData(),
+  layout: "tier",
+  onNodeClick: function (id) {
+    selected = id;
+    if (pathMode) {
+      if (!pathFirst) { pathFirst = id; detailsBody.textContent = "Path start: " + id + "\nNow click the destination device."; return; }
+      var path = topo.highlightPath(pathFirst, id);
+      detailsBody.textContent = path
+        ? "Path: " + path.nodeIds.join(" -> ") + "\ncost " + path.cost.toFixed(2) + " (down links avoided, low confidence costs more)"
+        : "No usable path between " + pathFirst + " and " + id;
+      pathFirst = null;
+      return;
+    }
+    var n = topo.store.getNode(id);
+    var nb = topo.neighbours(id);
+    detailsBody.textContent = JSON.stringify(n, null, 2) + "\nNeighbours: " + nb.nodeIds.join(", ");
+  },
+  onLinkClick: function (id) {
+    var l = topo.store.getLinks().filter(function (x) { return x.id === id; })[0];
+    if (l) detailsBody.textContent =
+      l.sourceNodeId + " " + (l.sourceInterfaceId || "?") + " <-> " +
+      l.targetNodeId + " " + (l.targetInterfaceId || "?") + "\n" +
+      "kind " + l.kind + " · status " + l.status +
+      " · confidence " + Math.round(l.confidence * 100) + "%" +
+      (l.inferred ? " · INFERRED" : "") + (l.stale ? " · STALE" : "") +
+      (l.conflict ? " · CONFLICT" : "") + "\n" +
+      "evidence (" + l.evidence.length + "):\n" +
+      l.evidence.map(function (e) {
+        return "  " + e.type + " reported by " + e.reporterNodeId + " at " + e.observedAt;
+      }).join("\n") +
+      (l.lagMemberLinkIds ? "\nLAG members: " + l.lagMemberLinkIds.join(", ") : "");
+  },
+  onPositionChange: function (id, pos) {
+    topo.pinNode(id, true);
+    detailsBody.textContent = id + " moved and pinned at " + Math.round(pos.x) + "," + Math.round(pos.y) +
+      "\nPinned positions survive data refresh and layout.";
+  }
+});
+
+function renderTable() {
+  var tbody = document.querySelector("#fallbackTable tbody");
+  var links = topo.store.getLinks();
+  tbody.innerHTML = topo.store.getNodes().map(function (n) {
+    var mine = links.filter(function (l) {
+      return l.sourceNodeId === n.id || l.targetNodeId === n.id;
+    }).map(function (l) {
+      return (l.sourceNodeId === n.id ? l.targetNodeId : l.sourceNodeId) +
+        (l.inferred ? " (inferred)" : "") + (l.stale ? " (stale)" : "");
+    });
+    return "<tr><td>" + n.label + "</td><td>" + n.kind + "</td><td>" + n.status +
+      "</td><td>" + mine.join(", ") + "</td></tr>";
+  }).join("");
+}
+renderTable();
+
+function applyFilter() {
+  var text = document.getElementById("search").value.trim();
+  var status = document.getElementById("statusFilter").value;
+  if (!text && !status) { topo.filter(null); return; }
+  topo.filter({ text: text || undefined, statuses: status ? [status] : undefined });
+}
+document.getElementById("search").addEventListener("input", applyFilter);
+document.getElementById("statusFilter").addEventListener("change", applyFilter);
+
+document.querySelectorAll("[data-layout]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    document.querySelectorAll("[data-layout]").forEach(function (b) { b.classList.remove("on"); });
+    btn.classList.add("on");
+    topo.layout(btn.getAttribute("data-layout")).then(function () { topo.fit(); });
+  });
+});
+document.getElementById("collapseBtn").addEventListener("click", function () {
+  collapsed = !collapsed;
+  if (collapsed) topo.collapseGroup("site-pune"); else topo.expandGroup("site-pune");
+  this.textContent = collapsed ? "Expand site" : "Collapse site";
+  this.classList.toggle("on", collapsed);
+});
+document.getElementById("pathBtn").addEventListener("click", function () {
+  pathMode = !pathMode; pathFirst = null;
+  this.classList.toggle("on", pathMode);
+  detailsBody.textContent = pathMode ? "Path mode: click the start device." : "";
+});
+document.getElementById("blastBtn").addEventListener("click", function () {
+  if (!selected) { detailsBody.textContent = "Select a device first."; return; }
+  var r = topo.blastRadius(selected, 2);
+  detailsBody.textContent = "Blast radius of " + selected + " (2 hops):\n" +
+    r.nodeIds.map(function (id) { return id + " (" + r.hops[id] + " hop)"; }).join("\n");
+});
+document.getElementById("clearBtn").addEventListener("click", function () { topo.filter(null); });
+document.getElementById("jsonBtn").addEventListener("click", function () {
+  var blob = new Blob([JSON.stringify(topo.exportJSON(), null, 2)], { type: "application/json" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "forgetopo-topology.json"; a.click();
+  URL.revokeObjectURL(a.href);
+});
+document.getElementById("pngBtn").addEventListener("click", function () {
+  topo.exportPNG().then(function (uri) {
+    var a = document.createElement("a");
+    a.href = uri; a.download = "forgetopo-topology.png"; a.click();
+  });
+});
+function loadStress(count) {
+  detailsBody.textContent = "Generating " + count + " nodes…";
+  setTimeout(function () {
+    topo.setData(stressData(count));
+    topo.layout("tier").then(function () {
+      topo.fit(); renderTable();
+      detailsBody.textContent = count + " nodes loaded. Pan/zoom and watch the fps meter.\n" +
+        "LOD: port labels off at scale, labels culled when zoomed out.";
+    });
+  }, 30);
+}
+document.getElementById("stress1k").addEventListener("click", function () { loadStress(1000); });
+document.getElementById("stress5k").addEventListener("click", function () { loadStress(5000); });
+document.getElementById("labBtn").addEventListener("click", function () {
+  topo.setData(labData());
+  topo.layout("tier").then(function () { topo.fit(); renderTable(); });
+});
+
+// FPS meter (measurement tool only; gate verdict needs owner's Chrome).
+(function () {
+  var frames = 0, last = performance.now(), el = document.getElementById("fps");
+  function tick(t) {
+    frames++;
+    if (t - last >= 1000) {
+      el.textContent = "fps: " + Math.round(frames * 1000 / (t - last));
+      frames = 0; last = t;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
